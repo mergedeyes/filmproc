@@ -1,0 +1,75 @@
+# Installation
+
+filmproc is a command-line program written in Python. It runs on Linux, macOS and Windows.
+
+## Requirements
+
+- Python 3.11 or newer
+- The Python packages NumPy, SciPy and Pillow (installed automatically)
+
+The easiest way is [uv](https://docs.astral.sh/uv/), a tool that installs Python and the
+packages for you.
+
+## Install with uv
+
+1. Install uv by following [its installation guide](https://docs.astral.sh/uv/getting-started/installation/).
+2. Open a terminal in the `film_processor` folder.
+3. Install filmproc and its packages:
+
+   ```sh
+   uv sync
+   ```
+
+4. Check that it works:
+
+   ```sh
+   uv run filmproc --version
+   ```
+
+   This prints `filmproc 0.1.0`.
+
+Inside the folder, start every command with `uv run`, for example `uv run filmproc list`.
+
+To use `filmproc` from any folder without `uv run`, install it as a tool instead:
+
+```sh
+uv tool install .
+filmproc --version
+```
+
+## Install with pip
+
+1. Open a terminal in the `film_processor` folder.
+2. Create and activate a virtual environment:
+
+   ```sh
+   python3 -m venv .venv
+   source .venv/bin/activate
+   ```
+
+   On Windows, activate it with `.venv\Scripts\activate`.
+
+3. Install filmproc:
+
+   ```sh
+   pip install .
+   ```
+
+4. Check that it works:
+
+   ```sh
+   filmproc --version
+   ```
+
+## For developers
+
+The tests and the linter are in the `dev` dependency group, which `uv sync` installs:
+
+```sh
+uv run pytest
+uv run ruff check src tests
+```
+
+## Next steps
+
+Read [Process a photo](guides/process-a-photo.md) to make your first film picture.
