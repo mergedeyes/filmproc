@@ -29,7 +29,7 @@ from .development import DevelopSettings, build_emulsion, plan_development
 from .emulsion import FOG_INDUCTION, FOG_RATE, coupler_dye, induction_times
 from .filmfile import LatentImage, Negative
 from .images import linear_to_srgb
-from .printing import FILM_BASE, LIGHT_TABLE_KELVIN, film_spectra
+from .printing import FILM_BASE, LIGHT_TABLE_KELVIN, _parallel_rows, film_spectra
 from .spectral import spectral_to_rgb
 from .stocks import FilmStock, get_stock
 
@@ -266,14 +266,43 @@ def _silver_profile(grains: Grains, px_um: float):
     return profile
 
 
-def _cloud_profile(grains: Grains):
-    """Gaussian dye cloud carrying the grain's density-times-area."""
+def _dye_clouds(grains: Grains, weight: np.ndarray, size: int, px_um: float) -> np.ndarray:
+    """Density of Gaussian dye clouds (sigma cloud_um / 4), each holding its grain's weight.
 
-    def profile(dx: np.ndarray, dy: np.ndarray, idx: np.ndarray) -> np.ndarray:
-        sigma = (grains.cloud_um[idx] / 4.0)[:, None, None]
-        return np.exp(-(dx**2 + dy**2) / (2 * sigma**2)) / (2 * np.pi * sigma**2)
-
-    return profile
+    A finished colour negative shows tens of thousands of overlapping clouds, far too many to
+    draw one by one. Clouds of the same size add up to the grains' weights blurred once, so
+    the grains are spread onto a grid and blurred per cloud size. The clouds are soft, so the
+    grid can be coarser than the picture (four cells per sigma) and is then interpolated.
+    """
+    out = np.zeros((size, size))
+    half = size * px_um / 2.0
+    centres = (np.arange(size) + 0.5) * px_um - half  # field µm of the picture's pixels
+    for cloud in np.unique(grains.cloud_um):
+        sel = grains.cloud_um == cloud
+        sigma = cloud / 4.0
+        step = max(px_um, sigma / 4.0)
+        pad = 4.0 * sigma  # clouds just outside the field still reach into it
+        origin = -half - pad
+        n = int(np.ceil(2.0 * (half + pad) / step)) + 1
+        # Bilinear splatting keeps each cloud's centre between grid cells where it belongs.
+        gx = (grains.x[sel] - origin) / step - 0.5
+        gy = (grains.y[sel] - origin) / step - 0.5
+        x0, y0 = np.floor(gx).astype(int), np.floor(gy).astype(int)
+        fx, fy = gx - x0, gy - y0
+        grid = np.zeros((n, n))
+        for dy, dx, share in ((0, 0, (1 - fx) * (1 - fy)), (0, 1, fx * (1 - fy)),
+                              (1, 0, (1 - fx) * fy), (1, 1, fx * fy)):
+            yi, xi = y0 + dy, x0 + dx
+            ok = (xi >= 0) & (xi < n) & (yi >= 0) & (yi < n)
+            np.add.at(grid, (yi[ok], xi[ok]), weight[sel][ok] * share[ok])
+        # Splatting and the final interpolation each blur by a variance of 1/6 cell; take
+        # that off the Gaussian so the clouds keep their true width.
+        blur = np.sqrt((sigma / step) ** 2 - 1.0 / 3.0)
+        grid = gaussian_filter(grid / step**2, blur, mode="constant", truncate=4.0)
+        coord = (centres - origin) / step - 0.5
+        rows, cols = np.meshgrid(coord, coord, indexing="ij")
+        out += map_coordinates(grid, [rows, cols], order=1)
+    return out
 
 
 def render(film: LatentImage | Negative, settings: MicroscopeSettings
@@ -328,8 +357,7 @@ def render(film: LatentImage | Negative, settings: MicroscopeSettings
                 sel = is_dev & (grains.layer == i)
                 sub = _subset(grains, sel)
                 delta = 0.434 * sub.covering * np.pi / 4.0 * sub.diameter**2 * sub.developed
-                _stamp(dyes[i], sub.x, sub.y, 0.75 * sub.cloud_um, _cloud_profile(sub),
-                       delta, px_um)
+                dyes[i] = _dye_clouds(sub, delta, size, px_um)
             dyes = coupler_dye(dyes, stock.coupler_max)
 
     image = _light_table(stock, neutral, dyes)
@@ -346,9 +374,18 @@ def _light_table(stock: FilmStock, neutral: np.ndarray, dyes: np.ndarray) -> np.
         t = np.power(10.0, -(neutral + stock.base_density + FILM_BASE))
         return linear_to_srgb(t[..., None] * np.asarray(stock.base_tint))
     spectra, base = film_spectra(stock)
-    d = dyes.reshape(len(stock.layers), -1).T @ spectra + base + neutral.reshape(-1, 1)
-    rgb = np.power(10.0, -d) @ spectral_to_rgb(LIGHT_TABLE_KELVIN).T
-    return linear_to_srgb(rgb.reshape(size, size, 3))
+    spectra, base = spectra.astype(np.float32), base.astype(np.float32)
+    to_rgb = spectral_to_rgb(LIGHT_TABLE_KELVIN).T.astype(np.float32)
+    amounts = np.moveaxis(dyes, 0, -1).astype(np.float32)
+    rgb = np.empty((size, size, 3), dtype=np.float32)
+
+    # Every pixel needs its full spectrum; doing all at once would hold hundreds of megabytes.
+    def work(rows: slice) -> None:
+        d = amounts[rows] @ spectra + base + neutral[rows, :, None].astype(np.float32)
+        rgb[rows] = np.power(np.float32(10.0), -d) @ to_rgb
+
+    _parallel_rows(work, size, size)
+    return linear_to_srgb(rgb)
 
 
 def _scale_bar(image: np.ndarray, size_um: float) -> np.ndarray:
