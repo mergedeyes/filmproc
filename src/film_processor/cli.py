@@ -290,6 +290,12 @@ def cmd_chart(a: argparse.Namespace) -> None:
     _say(f"Wrote {a.output}")
 
 
+def cmd_gui(a: argparse.Namespace) -> None:
+    from .gui import serve
+
+    serve(a.port, open_browser=not a.no_browser)
+
+
 def cmd_list(a: argparse.Namespace) -> None:
     _say("Film stocks:")
     for s in STOCKS.values():
@@ -403,6 +409,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("list", help="list film stocks, developers, formats and filters")
     p.set_defaults(func=cmd_list)
+
+    p = sub.add_parser("gui", help="open the graphical interface in the web browser",
+                       description="Start a local server for the graphical interface and open "
+                                   "it in the web browser. Stop it with Ctrl+C.")
+    p.add_argument("--port", type=int, default=0,
+                   help="port to listen on, on this computer only (default: any free port)")
+    p.add_argument("--no-browser", action="store_true",
+                   help="don't open the browser; just print the address")
+    p.set_defaults(func=cmd_gui)
     return parser
 
 

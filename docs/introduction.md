@@ -16,7 +16,8 @@ A film photo is made in four steps, and filmproc follows the same steps:
    reverses the tones again. Or a scanner measures the negative and a computer reverses it.
 
 `filmproc process` runs all steps at once. The `expose`, `develop` and `print` commands run them
-one at a time, so that you can develop or print the same film in different ways.
+one at a time, so that you can develop or print the same film in different ways. `filmproc gui`
+runs them in a graphical interface in your web browser.
 
 ## What film is made of
 

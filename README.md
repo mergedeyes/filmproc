@@ -23,8 +23,10 @@ with its orange mask. Right: the print made from that negative.*
   causes halation.
 - **A real darkroom.** Choose the developer, time, temperature and agitation. Push or pull the
   film. Print with paper grades and colour filtration, or scan and invert.
-- **See the grains.** The `microscope` command shows a few micrometres of your negative with
-  every crystal and silver clump drawn one by one.
+- **See the grains.** The microscope view shows a few micrometres of your negative with every
+  crystal and silver clump drawn one by one.
+- **Command line or browser.** Use the `filmproc` commands in scripts, or the graphical
+  interface with a live preview.
 
 ## Features
 
@@ -37,6 +39,8 @@ with its orange mask. Right: the print made from that negative.*
 - Camera filters for black-and-white film
 - Characteristic curves and grain measurements for every stock
 - A built-in test chart
+- A graphical interface in the web browser: live preview, microscope, curves and batch
+  processing
 
 ## Getting started
 
@@ -51,12 +55,24 @@ uv run filmproc process photo.jpg --stock bw-400
 This writes `photo_negative.jpg` and `photo_print.jpg` next to `photo.jpg`.
 Run `uv run filmproc list` to see all films and developers.
 
+To work in the graphical interface instead, run:
+
+```sh
+uv run filmproc gui
+```
+
+![The filmproc interface in the browser, with a colour print and the settings panel](docs/images/gui-print.jpg)
+
+*The graphical interface: the print in the middle, film, development and print settings on
+the right.*
+
 ## Documentation
 
 - [Documentation index](docs/README.md)
 - [Introduction: how film works, and how filmproc simulates it](docs/introduction.md)
 - [Installation](docs/installation.md)
 - Guides: [process a photo](docs/guides/process-a-photo.md),
+  [use the graphical interface](docs/guides/gui.md),
   [work step by step](docs/guides/step-by-step.md),
   [push and pull film](docs/guides/push-and-pull.md),
   [print and scan](docs/guides/print-and-scan.md),

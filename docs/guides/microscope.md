@@ -12,6 +12,9 @@ filmproc process photo.jpg --stock bw-400 --width 3000 --keep-film
 
 This saves `photo.latent.npz` and `photo.neg.npz` next to the photo.
 
+The graphical interface has the same view in its Microscope tab, without any files; see
+[Use the graphical interface](gui.md#microscope).
+
 ## Steps
 
 1. Pick a spot. `--x` and `--y` give the position in the frame, from 0 to 1: `--x 0` is the left

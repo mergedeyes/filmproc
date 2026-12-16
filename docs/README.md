@@ -16,6 +16,7 @@ Each guide shows one task from start to finish.
 | Guide | What you do |
 |---|---|
 | [Process a photo](guides/process-a-photo.md) | Turn a photo into a negative and a print with one command. |
+| [Use the graphical interface](guides/gui.md) | Work in the browser with a live preview, the microscope, curves and batch processing. |
 | [Work step by step](guides/step-by-step.md) | Expose, develop and print separately, and print one negative in several ways. |
 | [Push and pull film](guides/push-and-pull.md) | Rate film at another speed and change the development to match. |
 | [Print and scan](guides/print-and-scan.md) | Control brightness, contrast, paper grade and colour of the print. |

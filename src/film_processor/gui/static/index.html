@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="filmproc-token" content="{{TOKEN}}">
+<title>filmproc</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="topbar">
+  <span class="brand">filmproc</span>
+  <button id="open-btn" type="button">Open photo…</button>
+  <input id="open-input" type="file" accept="image/*" hidden>
+  <span id="photo-name" class="muted"></span>
+  <span class="spacer"></span>
+  <span id="busy" class="busy" hidden><span class="spinner" aria-hidden="true"></span><span id="busy-text"></span></span>
+  <button id="batch-btn" type="button">Batch…</button>
+  <button id="export-btn" type="button" class="primary" disabled>Export…</button>
+</header>
+
+<main class="layout">
+  <section class="viewer">
+    <nav class="tabs" role="tablist" aria-label="Picture">
+      <button type="button" role="tab" data-tab="original">Original</button>
+      <button type="button" role="tab" data-tab="negative">Negative</button>
+      <button type="button" role="tab" data-tab="positive" id="positive-tab">Print</button>
+      <button type="button" role="tab" data-tab="microscope">Microscope</button>
+      <span class="spacer"></span>
+      <span class="zoom-tools" id="zoom-tools">
+        <button type="button" id="zoom-fit">Fit</button>
+        <button type="button" id="zoom-100">100%</button>
+        <span id="zoom-level" class="muted">Fit</span>
+      </span>
+    </nav>
+
+    <div id="stage" class="stage">
+      <div id="empty" class="empty">
+        <p>Open a photo to start, or drop one here.</p>
+        <button id="empty-open" type="button" class="primary">Open photo…</button>
+      </div>
+      <img id="picture" class="picture" alt="" draggable="false" hidden>
+
+      <div id="microscope" class="microscope" hidden>
+        <div class="micro-side">
+          <div id="micro-overview-box" class="micro-overview">
+            <img id="micro-overview" alt="Click to choose where to look" draggable="false">
+            <span id="micro-marker" class="marker" aria-hidden="true"></span>
+          </div>
+          <p class="muted small">Click the picture to choose where to look.</p>
+          <div class="row">
+            <span class="row-label">Stage</span>
+            <div class="segmented" id="micro-stage">
+              <button type="button" data-value="latent">Latent</button>
+              <button type="button" data-value="developed">Developed</button>
+              <button type="button" data-value="fixed">Fixed</button>
+            </div>
+          </div>
+          <label class="row"><span class="row-label">Layer</span><select id="micro-layer"></select></label>
+          <label class="row"><span class="row-label">Field of view</span>
+            <select id="micro-size">
+              <option value="20">20 µm</option>
+              <option value="40" selected>40 µm</option>
+              <option value="80">80 µm</option>
+              <option value="160">160 µm</option>
+            </select>
+          </label>
+          <label class="row"><span class="row-label">Section</span>
+            <select id="micro-section">
+              <option value="">Automatic</option>
+              <option value="1">Whole emulsion</option>
+              <option value="0.5">1/2</option>
+              <option value="0.2">1/5</option>
+              <option value="0.1">1/10</option>
+              <option value="0.05">1/20</option>
+              <option value="0.02">1/50</option>
+              <option value="0.01">1/100</option>
+            </select>
+          </label>
+          <p id="micro-stage-note" class="muted small"></p>
+          <p id="micro-info" class="muted small"></p>
+        </div>
+        <div class="micro-main"><img id="micro-image" alt="Grains under the microscope"></div>
+      </div>
+    </div>
+    <footer id="status" class="status"></footer>
+  </section>
+
+  <aside id="panel" class="panel" aria-label="Settings"></aside>
+</main>
+
+<dialog id="export-dialog" class="dialog">
+  <form method="dialog">
+    <h2>Export</h2>
+    <label class="field"><span>Picture</span>
+      <select id="export-what">
+        <option value="positive" id="export-positive">Print</option>
+        <option value="negative">Negative on a light table</option>
+      </select>
+    </label>
+    <label class="field"><span>Size</span><select id="export-width"></select></label>
+    <label class="field"><span>File type</span>
+      <select id="export-type">
+        <option value="jpg">JPEG</option>
+        <option value="png">PNG</option>
+        <option value="png16">PNG, 16 bits per channel</option>
+        <option value="tif">TIFF</option>
+      </select>
+    </label>
+    <p class="muted small">The film is exposed and developed again at this size, with the current
+      settings. The grain is simulated for that size, so it can look different from the preview.</p>
+    <div class="actions">
+      <button type="submit" value="cancel">Cancel</button>
+      <button type="submit" value="export" class="primary">Export</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="batch-dialog" class="dialog">
+  <h2>Batch processing</h2>
+  <p class="muted small">Runs several photos through the current settings, one after the other,
+    and downloads the results as a ZIP file.</p>
+  <label class="field"><span>Photos</span><input id="batch-files" type="file" accept="image/*" multiple></label>
+  <div class="field"><span>Save</span>
+    <span class="checks">
+      <label><input type="checkbox" id="batch-positive" checked> <span id="batch-positive-label">Print</span></label>
+      <label><input type="checkbox" id="batch-negative"> Negative</label>
+    </span>
+  </div>
+  <label class="field"><span>Size</span>
+    <select id="batch-width">
+      <option value="">Same as each photo</option>
+      <option value="4000">4000 px long edge</option>
+      <option value="3000" selected>3000 px long edge</option>
+      <option value="2000">2000 px long edge</option>
+    </select>
+  </label>
+  <label class="field"><span>File type</span>
+    <select id="batch-type">
+      <option value="jpg">JPEG</option>
+      <option value="png">PNG</option>
+      <option value="png16">PNG, 16 bits per channel</option>
+      <option value="tif">TIFF</option>
+    </select>
+  </label>
+  <ol id="batch-list" class="batch-list"></ol>
+  <progress id="batch-progress" value="0" max="1" hidden></progress>
+  <div class="actions">
+    <button type="button" id="batch-close">Close</button>
+    <button type="button" id="batch-start" class="primary">Start</button>
+  </div>
+</dialog>
+
+<div id="toast" class="toast" role="alert" hidden></div>
+<script src="/app.js"></script>
+</body>
+</html>

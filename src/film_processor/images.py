@@ -5,6 +5,7 @@ from __future__ import annotations
 import struct
 import zlib
 from pathlib import Path
+from typing import BinaryIO
 
 import numpy as np
 from PIL import Image, ImageOps
@@ -21,10 +22,11 @@ def linear_to_srgb(v: np.ndarray) -> np.ndarray:
     return np.clip(out, 0.0, 1.0).astype(np.float32)
 
 
-def load_image(path: str | Path, long_edge: int | None = None) -> np.ndarray:
-    """Load an image as sRGB-encoded float32 RGB in [0, 1], optionally resized.
+def load_image(path: str | Path | BinaryIO, long_edge: int | None = None) -> np.ndarray:
+    """Load an image (a path or an open file) as sRGB-encoded float32 RGB in [0, 1].
 
-    Resizing happens in linear light so that bright details keep their energy.
+    It is optionally resized to long_edge pixels. Resizing happens in linear light so that
+    bright details keep their energy.
     """
     with Image.open(path) as img:
         img = ImageOps.exif_transpose(img)

@@ -15,6 +15,7 @@ filmproc [-h] [--version] [-v] COMMAND ...
 | [`curves`](#curves) | Measure a film stock and plot its characteristic curves. |
 | [`chart`](#chart) | Create a test chart. |
 | [`list`](#list) | List film stocks, developers, formats, filters and development times. |
+| [`gui`](#gui) | Open the graphical interface in the web browser. |
 
 ## General options
 
@@ -171,6 +172,21 @@ filmproc list
 
 Lists the film stocks, developers, formats and camera filters, and the recommended development
 time for every combination of film and developer.
+
+## gui
+
+```
+filmproc gui [--port PORT] [--no-browser]
+```
+
+Starts a local server for the graphical interface and opens it in the web browser. It runs
+until you press Ctrl+C. The server only accepts connections from this computer. See
+[Use the graphical interface](../guides/gui.md).
+
+| Option | Default | Effect |
+|---|---|---|
+| `--port PORT` | any free port | Port to listen on. |
+| `--no-browser` | off | Don't open the browser; only print the address. |
 
 ## Exposure options
 

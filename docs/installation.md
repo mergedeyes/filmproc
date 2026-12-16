@@ -1,11 +1,13 @@
 # Installation
 
-filmproc is a command-line program written in Python. It runs on Linux, macOS and Windows.
+filmproc is a Python program with a command line and a graphical interface in the web
+browser. It runs on Linux, macOS and Windows.
 
 ## Requirements
 
 - Python 3.11 or newer
 - The Python packages NumPy, SciPy and Pillow (installed automatically)
+- A web browser, for the graphical interface
 
 The easiest way is [uv](https://docs.astral.sh/uv/), a tool that installs Python and the
 packages for you.
@@ -72,4 +74,5 @@ uv run ruff check src tests
 
 ## Next steps
 
-Read [Process a photo](guides/process-a-photo.md) to make your first film picture.
+Read [Process a photo](guides/process-a-photo.md) to make your first film picture, or
+[Use the graphical interface](guides/gui.md) to work in the browser.
