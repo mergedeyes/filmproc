@@ -15,7 +15,13 @@ packages for you.
 ## Install with uv
 
 1. Install uv by following [its installation guide](https://docs.astral.sh/uv/getting-started/installation/).
-2. Open a terminal in the `film_processor` folder.
+2. Get the code and open a terminal in its folder:
+
+   ```sh
+   git clone https://github.com/mergedeyes/filmproc.git
+   cd filmproc
+   ```
+
 3. Install filmproc and its packages:
 
    ```sh
@@ -41,7 +47,7 @@ filmproc --version
 
 ## Install with pip
 
-1. Open a terminal in the `film_processor` folder.
+1. Get the code as in step 2 of [Install with uv](#install-with-uv), and open a terminal in the `filmproc` folder.
 2. Create and activate a virtual environment:
 
    ```sh

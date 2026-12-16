@@ -1,4 +1,4 @@
-# film_processor
+# filmproc
 
 **filmproc** turns a digital photo into a simulated analog film photo. It exposes the photo onto
 a virtual film made of silver halide grains, develops the film into a negative, and then prints
@@ -47,7 +47,8 @@ with its orange mask. Right: the print made from that negative.*
 You need [uv](https://docs.astral.sh/uv/) (or Python 3.11 or newer with pip).
 
 ```sh
-cd film_processor
+git clone https://github.com/mergedeyes/filmproc.git
+cd filmproc
 uv sync
 uv run filmproc process photo.jpg --stock bw-400
 ```
@@ -84,3 +85,8 @@ the right.*
 
 The film stocks are generic. Each one is modelled *in the spirit of* a well-known film, not as
 an exact copy of it.
+
+## License
+
+filmproc is free software: you can use, change and share it under the terms of the
+[GNU General Public License](LICENSE), version 3 or (at your option) any later version.
