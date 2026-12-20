@@ -18,15 +18,23 @@ temperature, but only where developer is available:
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 import numpy as np
 from scipy.ndimage import gaussian_filter
 
+from .optics import parallel_blur
+
 # Effective lateral diffusion coefficient of developer and bromide in the swollen emulsion and
 # the liquid boundary layer, in µm² per minute (about 3e-10 m²/s).
 DIFFUSION_UM2_PER_MIN = 2.0e4
+# From this many values per layer, each development step is spread over all cores. Smaller
+# arrays, such as the uniform patches used for calibration, are done in one piece, because
+# handing them to threads would cost more than it saves.
+PARALLEL_MIN_VALUES = 100_000
 
 # Rate (per minute) at which agitation replaces exhausted developer at the film surface.
 AGITATION: dict[str, float] = {
@@ -136,17 +144,35 @@ def run_development(
     if pitch_um is not None:
         sigma = np.sqrt(2.0 * DIFFUSION_UM2_PER_MIN * dt) / pitch_um
 
-    for _ in range(steps):
-        progress += activity * np.float32(rate * dt)
+    def advance(rows: slice) -> None:
+        # Works in place on one block of rows of every array.
+        a = activity[rows]
+        p = progress[:, rows]
+        p += a * np.float32(rate * dt)
         new_density = np.stack(
-            [layer_mean(i, log_exposure[i], progress[i]) for i in range(layers)]
+            [layer_mean(i, log_exposure[i, rows], p[i]) for i in range(layers)]
         )
-        activity -= np.float32(exhaustion) * (new_density - density).sum(axis=0)
-        np.maximum(activity, 0.0, out=activity)
-        activity += (1.0 - activity) * np.float32(refresh)
-        if sigma > 0.2:
-            activity = gaussian_filter(activity, sigma, mode="nearest", truncate=3.0)
-        density = new_density
+        a -= np.float32(exhaustion) * (new_density - density[:, rows]).sum(axis=0)
+        np.maximum(a, 0.0, out=a)
+        a += (1.0 - a) * np.float32(refresh)
+        density[:, rows] = new_density
+
+    # Within a step everything but the diffusion is per pixel, so blocks of rows can go to
+    # different cores and still give exactly the same numbers.
+    n_rows = shape[0]
+    parts = min(os.cpu_count() or 1, n_rows) if activity.size >= PARALLEL_MIN_VALUES else 1
+    per = -(-n_rows // parts)
+    blocks = [slice(r, r + per) for r in range(0, n_rows, per)]
+    with ThreadPoolExecutor(max_workers=len(blocks)) as pool:
+        for _ in range(steps):
+            if len(blocks) == 1:
+                advance(blocks[0])
+                if sigma > 0.2:
+                    activity = gaussian_filter(activity, sigma, mode="nearest", truncate=3.0)
+            else:
+                list(pool.map(advance, blocks))
+                if sigma > 0.2:
+                    activity = parallel_blur(activity, sigma, pool)
     return progress
 
 
