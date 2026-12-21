@@ -17,6 +17,7 @@ from . import __version__
 from .filmfile import LatentImage
 from .images import srgb_to_linear
 from .optics import halation, scatter
+from .parallel import per_pixel
 from .spectral import blackbody, edge, lobe, rgb_basis, spectrum
 from .stocks import FilmStock, get_format, get_stock
 
@@ -82,17 +83,25 @@ def expand_highlights(srgb: np.ndarray, linear: np.ndarray, stops: float) -> np.
     """Give near-white pixels up to `stops` of extra brightness, keeping their hue."""
     if stops <= 0.0:
         return linear
-    t = np.clip((srgb.max(axis=2) - 0.85) / 0.15, 0.0, 1.0)
-    gain = np.exp2(np.float32(stops) * t * t)
-    return linear * gain[..., None]
+
+    def expand(srgb_rows: np.ndarray, linear_rows: np.ndarray) -> np.ndarray:
+        t = np.clip((srgb_rows.max(axis=2) - 0.85) / 0.15, 0.0, 1.0)
+        gain = np.exp2(np.float32(stops) * t * t)
+        return linear_rows * gain[..., None]
+
+    return per_pixel(expand, srgb, linear)
 
 
 def to_scene(linear: np.ndarray, contrast: float) -> np.ndarray:
     """Undo a display rendering's extra contrast around mid grey (a power law in linear light)."""
     if contrast == 1.0:
         return linear
-    return (np.float32(MID_GREY) * np.power(linear / np.float32(MID_GREY),
-                                            np.float32(1.0 / contrast))).astype(np.float32)
+
+    def flatten(rows: np.ndarray) -> np.ndarray:
+        return (np.float32(MID_GREY) * np.power(rows / np.float32(MID_GREY),
+                                                np.float32(1.0 / contrast))).astype(np.float32)
+
+    return per_pixel(flatten, linear)
 
 
 def pixel_pitch_um(film_format: str, shape: tuple[int, int]) -> float:

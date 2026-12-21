@@ -27,7 +27,8 @@ from scipy.optimize import fsolve
 from .emulsion import MID_GREY
 from .filmfile import Negative
 from .images import linear_to_srgb
-from .optics import block_mean
+from .optics import block_mean, parallel_blur
+from .parallel import MIN_VALUES, per_pixel
 from .spectral import WAVELENGTHS, blackbody, edge, spectral_to_rgb, spectrum
 from .stocks import FilmStock, get_stock
 
@@ -200,8 +201,14 @@ def _softplus(x: np.ndarray, width: float) -> np.ndarray:
 def _paper_curve(log_e: np.ndarray, slope: float | np.ndarray, dmax: float) -> np.ndarray:
     """Paper density at log exposure log_e: a straight line of the given slope through
     (0, dmax / 2) with a soft toe at paper white and a soft shoulder at maximum density."""
-    u = 0.5 + np.asarray(slope) * log_e / dmax
-    return dmax * (_softplus(u, TOE_SOFTNESS) - _softplus(u - 1.0, SHOULDER_SOFTNESS))
+    slope = np.asarray(slope)
+
+    def curve(rows: np.ndarray) -> np.ndarray:
+        u = 0.5 + slope * rows / dmax
+        return dmax * (_softplus(u, TOE_SOFTNESS) - _softplus(u - 1.0, SHOULDER_SOFTNESS))
+
+    # The image rows are the second-to-last axis, for one layer (h, w) and several (k, h, w).
+    return per_pixel(curve, np.asarray(log_e), axis=-2)
 
 
 _CURVE_U = np.linspace(-3.0, 3.0, 6001)
@@ -407,8 +414,14 @@ def _blur(image: np.ndarray, blur_um: float, pitch_um: float) -> np.ndarray:
     sigma = blur_um / pitch_um
     if sigma < 0.25:
         return image
-    axes = (image.ndim - 2, image.ndim - 1)
-    return gaussian_filter(image, sigma, mode="nearest", truncate=3.0, axes=axes)
+    if image.size < MIN_VALUES:
+        axes = (image.ndim - 2, image.ndim - 1)
+        return gaussian_filter(image, sigma, mode="nearest", truncate=3.0, axes=axes)
+    # Every layer is blurred on its own, as SciPy does with axes, but on all cores.
+    planes = image.reshape(-1, *image.shape[-2:])
+    with ThreadPoolExecutor() as pool:
+        blurred = np.stack([parallel_blur(plane, sigma, pool) for plane in planes])
+    return blurred.reshape(image.shape)
 
 
 def print_negative(neg: Negative, settings: PrintSettings, info: dict | None = None
