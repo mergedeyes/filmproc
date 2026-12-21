@@ -41,6 +41,7 @@ with its orange mask. Right: the print made from that negative.*
 - A built-in test chart
 - A graphical interface in the web browser: live preview, microscope, curves and batch
   processing
+- Can be built into a single file that opens the interface with a double-click
 
 ## Getting started
 
@@ -67,6 +68,9 @@ uv run filmproc gui
 *The graphical interface: the print in the middle, film, development and print settings on
 the right.*
 
+To get one file that runs without Python and starts with a double-click, see
+[Build a single binary](docs/guides/build-a-binary.md).
+
 ## Documentation
 
 - [Documentation index](docs/README.md)
@@ -78,7 +82,8 @@ the right.*
   [push and pull film](docs/guides/push-and-pull.md),
   [print and scan](docs/guides/print-and-scan.md),
   [look through the microscope](docs/guides/microscope.md),
-  [test a film](docs/guides/test-a-film.md)
+  [test a film](docs/guides/test-a-film.md),
+  [build a single binary](docs/guides/build-a-binary.md)
 - Reference: [commands and options](docs/reference/commands.md),
   [films, developers and paper](docs/reference/materials.md),
   [film files](docs/reference/film-files.md)

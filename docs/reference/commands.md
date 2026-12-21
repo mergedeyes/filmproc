@@ -179,9 +179,14 @@ time for every combination of film and developer.
 filmproc gui [--port PORT] [--no-browser]
 ```
 
-Starts a local server for the graphical interface and opens it in the web browser. It runs
-until you press Ctrl+C. The server only accepts connections from this computer. See
-[Use the graphical interface](../guides/gui.md).
+Starts a local server for the graphical interface and opens it in the web browser. The server
+only accepts connections from this computer. It stops when you click **Quit** in the
+interface, about 15 seconds after the last browser tab with the interface closes, or when you
+press Ctrl+C. If it opened the browser itself and no page connects within 2 minutes, it stops
+as well. See [Use the graphical interface](../guides/gui.md).
+
+The [single binary](../guides/build-a-binary.md) runs `gui` when it is started without a
+command, for example by a double-click. With a command, it works like `filmproc`.
 
 | Option | Default | Effect |
 |---|---|---|

@@ -69,6 +69,12 @@ filmproc --version
    filmproc --version
    ```
 
+## Build a single binary
+
+You can also pack filmproc into one file that runs without Python, for example to give it to
+someone else. Started with a double-click, it opens the graphical interface. See
+[Build a single binary](guides/build-a-binary.md).
+
 ## For developers
 
 The tests and the linter are in the `dev` dependency group, which `uv sync` installs:
