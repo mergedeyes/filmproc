@@ -5,7 +5,7 @@ import pytest
 from scipy.ndimage import gaussian_filter
 
 from film_processor import chemistry
-from film_processor.chemistry import AGITATION, run_development
+from film_processor.chemistry import AGITATION, apply_dir_inhibition, run_development
 from film_processor.development import (
     DevelopSettings,
     build_emulsion,
@@ -75,6 +75,19 @@ def test_development_in_blocks_matches_one_piece(monkeypatch):
     in_blocks = run_development(*args)
     monkeypatch.setattr(chemistry, "PARALLEL_MIN_VALUES", logh[0].size + 1)
     in_one_piece = run_development(*args)
+    np.testing.assert_array_equal(in_blocks, in_one_piece)
+
+
+def test_dir_inhibition_in_blocks_matches_one_piece(monkeypatch):
+    stock, plan, emulsion = _setup("color-400")
+    rng = np.random.default_rng(2)
+    logh = (np.log10(MID_GREY) + rng.normal(0.0, 1.0, (3, 400, 300))).astype(np.float32)
+    progress = rng.uniform(0.5, 1.5, logh.shape).astype(np.float32)
+    args = (emulsion.layer_mean, logh, progress, stock.dir_self, stock.dir_cross, stock.dir_um,
+            4.0)
+    in_blocks = apply_dir_inhibition(*args)
+    monkeypatch.setattr(chemistry, "PARALLEL_MIN_VALUES", logh[0].size + 1)
+    in_one_piece = apply_dir_inhibition(*args)
     np.testing.assert_array_equal(in_blocks, in_one_piece)
 
 
