@@ -1,15 +1,44 @@
 """Light inside the film: scattering in the emulsion and halation from the film base.
 
-Also holds the resampling helpers used to run slowly varying fields at a coarser resolution.
+Also holds the resampling helpers used to run slowly varying fields at a coarser resolution,
+and a Gaussian blur that runs on all cores.
 """
 
 from __future__ import annotations
 
+import os
+from concurrent.futures import Executor
 from functools import lru_cache
 
 import numpy as np
-from scipy.ndimage import gaussian_filter, zoom
+from scipy.ndimage import gaussian_filter, gaussian_filter1d, zoom
 from scipy.signal import fftconvolve
+
+
+def parallel_blur(image: np.ndarray, sigma: float, pool: Executor, mode: str = "nearest",
+                  truncate: float = 3.0) -> np.ndarray:
+    """gaussian_filter(image, sigma, mode=mode, truncate=truncate) of a 2-D image, on all cores.
+
+    SciPy blurs down the columns first, then along the rows, and releases the GIL while it
+    does. Each column, and then each row, is filtered on its own, so both passes can be split
+    into blocks and the result is exactly the same as SciPy's.
+    """
+    h, w = image.shape
+    parts = os.cpu_count() or 1
+    down = np.empty_like(image)
+    out = np.empty_like(image)
+
+    def columns(cols: slice) -> None:
+        down[:, cols] = gaussian_filter1d(image[:, cols], sigma, axis=0, mode=mode,
+                                          truncate=truncate)
+
+    def rows(rs: slice) -> None:
+        out[rs] = gaussian_filter1d(down[rs], sigma, axis=1, mode=mode, truncate=truncate)
+
+    per_col, per_row = -(-w // parts), -(-h // parts)
+    list(pool.map(columns, [slice(c, c + per_col) for c in range(0, w, per_col)]))
+    list(pool.map(rows, [slice(r, r + per_row) for r in range(0, h, per_row)]))
+    return out
 
 
 def block_mean(image: np.ndarray, factor: int) -> np.ndarray:

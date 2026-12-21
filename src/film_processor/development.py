@@ -161,31 +161,54 @@ def sample_grain(emulsion: Emulsion, stock: FilmStock, log_exposure: np.ndarray,
             if sigma >= 0.3:
                 blurred[(i, j)] = (sigma, np.zeros((height, width), dtype=np.float32))
 
+    # Every sublayer of every row chunk draws from its own random stream, seeded by its
+    # position, so the grain depends only on the seed. The chunk size is therefore part of
+    # the grain: changing it would give different grain for the same seed. A stream cannot be
+    # split either, because Poisson draws use a varying amount of randomness. Small pictures
+    # have only a chunk or two, so to keep the cores busy there each stream is a job of its own.
     rows = max(8, 1_000_000 // width)
     chunks = [(k, r, min(r + rows, height)) for k, r in enumerate(range(0, height, rows))]
+    streams = [(i, j) for i in range(layers) for j in range(len(emulsion.sub_mean[i]))]
+    cpus = os.cpu_count() or 1
+    split = len(chunks) <= GRAIN_SPLIT_CHUNKS and len(chunks) < cpus
+    if split:
+        jobs = [(k, r0, r1, [s]) for k, r0, r1 in chunks for s in streams]
+    else:
+        jobs = [(k, r0, r1, streams) for k, r0, r1 in chunks]
 
-    def work(chunk: tuple[int, int, int]) -> None:
-        k, r0, r1 = chunk
-        for i in range(layers):
-            idx = emulsion.index(i, log_exposure[i, r0:r1], progress[i, r0:r1])
-            for j in range(len(emulsion.sub_mean[i])):
-                mean = emulsion.gather(emulsion.sub_mean[i][j], idx)
-                var = emulsion.gather(emulsion.sub_m2[i][j], idx) / np.float32(area)
-                rng = np.random.default_rng([seed, i, j, k])
-                d = _scaled_poisson(rng, mean, var)
-                if solvent > 0.0:
-                    # Solvent developers redeposit part of the silver as very fine grains,
-                    # which carry the same density with almost no grain.
-                    d = (1.0 - solvent) * d + solvent * mean
-                target = blurred.get((i, j))
-                if target is None:
-                    out[i, r0:r1] += d
-                else:
-                    target[1][r0:r1] = d
+    def work(job: tuple[int, int, int, list[tuple[int, int]]]) -> list[tuple[int, np.ndarray]]:
+        k, r0, r1, todo = job
+        drawn = []
+        indexed = None
+        for i, j in todo:
+            if i != indexed:
+                idx = emulsion.index(i, log_exposure[i, r0:r1], progress[i, r0:r1])
+                indexed = i
+            mean = emulsion.gather(emulsion.sub_mean[i][j], idx)
+            var = emulsion.gather(emulsion.sub_m2[i][j], idx) / np.float32(area)
+            rng = np.random.default_rng([seed, i, j, k])
+            d = _scaled_poisson(rng, mean, var)
+            if solvent > 0.0:
+                # Solvent developers redeposit part of the silver as very fine grains,
+                # which carry the same density with almost no grain.
+                d = (1.0 - solvent) * d + solvent * mean
+            target = blurred.get((i, j))
+            if target is not None:
+                target[1][r0:r1] = d
+            elif split:
+                drawn.append((i, d))
+            else:
+                # The job has every sublayer of its rows, so it adds them up itself, in order.
+                out[i, r0:r1] += d
+        return drawn
 
-    workers = min(os.cpu_count() or 1, len(chunks))
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        list(pool.map(work, chunks))
+    with ThreadPoolExecutor(max_workers=min(cpus, len(jobs))) as pool:
+        # Split jobs share rows, so the main thread adds their results up. They come back in
+        # job order, so each layer's sublayers are added in a fixed order and the float32 sums
+        # do not depend on which thread finished first.
+        for (_, r0, r1, _), drawn in zip(jobs, pool.map(work, jobs), strict=True):
+            for i, d in drawn:
+                out[i, r0:r1] += d
     for (i, _), (sigma, data) in blurred.items():
         out[i] += gaussian_filter(data, sigma, mode="nearest", truncate=3.0)
     return out
