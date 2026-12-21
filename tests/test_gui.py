@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
+from film_processor.gui import server as server_module
 from film_processor.gui.server import Studio, StudioServer, Superseded
 
 
@@ -171,3 +172,90 @@ def test_older_preview_is_dropped_when_a_newer_one_waits():
     newer.join(60)
     assert results["older"] == "superseded"
     assert "positive" in results["newer"]
+
+
+# -- stopping -----------------------------------------------------------------------------
+
+@pytest.fixture
+def quick(monkeypatch):
+    monkeypatch.setattr(server_module, "PAGE_CHECK_S", 0.05)
+    monkeypatch.setattr(server_module, "LAST_PAGE_GRACE_S", 0.3)
+
+
+def _start():
+    srv = StudioServer(0)
+    thread = threading.Thread(target=srv.serve_forever, daemon=True)
+    thread.start()
+    return srv, thread
+
+
+def _stopped(srv, thread) -> bool:
+    thread.join(5)
+    srv.server_close()
+    return not thread.is_alive()
+
+
+def _open_page(srv):
+    """Hold /api/alive open, as a page does for as long as it is there."""
+    req = urllib.request.Request(srv.url + "api/alive", data=b"{}", method="POST",
+                                 headers={"X-Filmproc-Token": srv.token})
+    page = urllib.request.urlopen(req, timeout=10)
+    assert page.read(1) == b"\n"
+    return page
+
+
+def _ends(page, seconds=5.0) -> bool:
+    """Whether the server closes the page's request within the given time."""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if not page.read(1):
+            return True
+    return False
+
+
+def test_quit_stops_the_server_and_ends_open_pages(quick):
+    srv, thread = _start()
+    page = _open_page(srv)
+    assert _call(srv, "/api/quit") == {"stopping": True}
+    assert _ends(page)
+    assert _stopped(srv, thread)
+
+
+def test_server_stops_a_little_after_the_last_page_closes(quick):
+    srv, thread = _start()
+    first, second = _open_page(srv), _open_page(srv)
+    first.close()
+    time.sleep(0.6)
+    assert thread.is_alive()  # the second page is still open
+    second.close()
+    assert _stopped(srv, thread)
+
+
+def test_reloading_the_page_does_not_stop_the_server(quick, monkeypatch):
+    monkeypatch.setattr(server_module, "LAST_PAGE_GRACE_S", 0.5)
+    srv, thread = _start()
+    _open_page(srv).close()
+    deadline = time.monotonic() + 5
+    while srv._pages and time.monotonic() < deadline:  # until the server has noticed
+        time.sleep(0.01)
+    page = _open_page(srv)  # the reloaded page connects within the grace period
+    time.sleep(0.8)
+    assert thread.is_alive()
+    page.close()
+    assert _stopped(srv, thread)
+
+
+def test_server_stops_when_no_page_ever_connects(quick):
+    srv, thread = _start()
+    srv.stop_unless_visited(0.2)
+    assert _stopped(srv, thread)
+
+
+def test_server_that_was_visited_keeps_running_while_a_page_is_open(quick):
+    srv, thread = _start()
+    page = _open_page(srv)
+    srv.stop_unless_visited(0.1)
+    time.sleep(0.4)
+    assert thread.is_alive()
+    page.close()
+    assert _stopped(srv, thread)

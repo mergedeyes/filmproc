@@ -15,7 +15,8 @@ The interface runs only on your own computer. Nothing is uploaded to the interne
    filmproc gui
    ```
 
-   (Type `uv run filmproc gui` if you installed with `uv sync`.)
+   (Type `uv run filmproc gui` if you installed with `uv sync`. If you
+   [built the single binary](build-a-binary.md), double-click it instead.)
 
    filmproc starts a small local server and opens the interface in your browser. The terminal
    shows its address, for example `http://127.0.0.1:43521/`. Keep the terminal open while you
@@ -44,7 +45,8 @@ The interface runs only on your own computer. Nothing is uploaded to the interne
 6. Click **Export…** to save the result. Choose the picture, the size and the file type. The
    film is then exposed, developed and printed again at that size.
 
-7. When you are done, close the browser tab and press Ctrl+C in the terminal.
+7. When you are done, click **Quit** at the top right, or just close the browser tab. See
+   [Stop the interface](#stop-the-interface).
 
 ![The graphical interface with a colour print of the Earth](../images/gui-print.jpg)
 
@@ -105,6 +107,23 @@ To run several photos through the same settings:
    file at the end.
 
 Click **Stop** to end the batch early. The photos that are already done are still downloaded.
+
+## Stop the interface
+
+The server behind the interface stops in any of these ways:
+
+| What you do | When it stops |
+|---|---|
+| Click **Quit** at the top right | Right away. |
+| Close the last browser tab with the interface | About 15 seconds later. Reloading the page does not stop it. |
+| Press Ctrl+C in the terminal | Right away. |
+
+When the server has stopped, an open page says *filmproc has stopped*. Start filmproc again to
+go on. It starts afresh: the photo and the settings you had are not kept.
+
+If filmproc opened the browser itself but no page has connected after 2 minutes, it stops too,
+so that a double-clicked binary never keeps running unseen. With `--no-browser` it waits as
+long as it takes.
 
 ## Options of `filmproc gui`
 

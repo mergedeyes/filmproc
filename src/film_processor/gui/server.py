@@ -60,6 +60,17 @@ PAGES = {
     "/app.css": ("app.css", "text/css; charset=utf-8"),
 }
 MAX_BODY = 300 * 1024 * 1024
+# Every open page holds one request open (/api/alive), so the server knows when the last page
+# has gone, even when the browser has stopped the page's timers in a background tab. It then
+# waits this long before it stops, so that reloading a page, which closes the old page just
+# before the new one connects, does not stop it.
+LAST_PAGE_GRACE_S = 10.0
+# How often the server writes to an open page's connection, which is how it notices that the
+# page has closed.
+PAGE_CHECK_S = 2.0
+# When the server opened the browser itself but no page connects within this time, it stops:
+# a binary started by a double-click has no terminal to stop it from.
+FIRST_PAGE_TIMEOUT_S = 120.0
 # Output file types: extension, bits per channel, MIME type.
 OUTPUT_TYPES = {
     "jpg": (".jpg", 8, "image/jpeg"),
@@ -489,9 +500,32 @@ class Handler(BaseHTTPRequestHandler):
             log.exception("gui request %s failed", url.path)
             self._json(500, {"error": f"internal error: {exc}"})
 
+    def _stay_connected(self) -> None:
+        """Hold an open page's request until the page or the server goes away."""
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+        self.server.page_opened()
+        try:
+            while not self.server.stopping.wait(PAGE_CHECK_S):
+                self.wfile.write(b"\n")
+        except OSError:
+            pass  # the page has closed
+        finally:
+            self.server.page_closed()
+
     def _route(self, path: str, query: dict[str, list[str]], body: bytes) -> None:
         studio = self.server.studio
         name = unquote(self.headers.get("X-Filename", "photo"))
+        if path == "/api/alive":
+            return self._stay_connected()
+        if path == "/api/quit":
+            self._json(200, {"stopping": True})
+            return self.server.stop()
         if path == "/api/options":
             return self._json(200, options())
         if path == "/api/open":
@@ -546,22 +580,63 @@ class StudioServer(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", port), Handler)
         self.studio = Studio()
         self.token = secrets.token_urlsafe(24)
+        self.stopping = threading.Event()
+        self._pages = 0
+        self._page_seen = False
+        self._pages_lock = threading.Lock()
 
     @property
     def url(self) -> str:
         return f"http://127.0.0.1:{self.server_address[1]}/"
 
+    def stop(self) -> None:
+        """Make serve_forever return. Works from any thread, including request handlers."""
+        if not self.stopping.is_set():
+            self.stopping.set()
+            # shutdown() waits for serve_forever to finish, so it must not block this thread.
+            threading.Thread(target=self.shutdown, daemon=True).start()
+
+    def page_opened(self) -> None:
+        with self._pages_lock:
+            self._pages += 1
+            self._page_seen = True
+
+    def page_closed(self) -> None:
+        with self._pages_lock:
+            self._pages -= 1
+            last = self._pages == 0
+        if last:
+            self._after(LAST_PAGE_GRACE_S, lambda: self._pages == 0)
+
+    def stop_unless_visited(self, seconds: float) -> None:
+        """Stop if no page has connected within the given time."""
+        self._after(seconds, lambda: not self._page_seen)
+
+    def _after(self, seconds: float, unused: Callable[[], bool]) -> None:
+        def check() -> None:
+            with self._pages_lock:
+                stop = unused()
+            if stop:
+                self.stop()
+
+        timer = threading.Timer(seconds, check)
+        timer.daemon = True
+        timer.start()
+
 
 def serve(port: int = 0, open_browser: bool = True) -> None:
-    """Run the GUI server until Ctrl+C."""
+    """Run the GUI server until the page's Quit button, the last page closing, or Ctrl+C."""
     server = StudioServer(port)
     print(f"filmproc GUI running at {server.url}", flush=True)
-    print("Press Ctrl+C to stop.", flush=True)
+    print("It stops when you click Quit or close its browser tab, or press Ctrl+C.", flush=True)
     if open_browser:
+        server.stop_unless_visited(FIRST_PAGE_TIMEOUT_S)
         webbrowser.open(server.url)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\nStopped.", flush=True)
+        print()  # end the line that shows ^C
     finally:
+        server.stopping.set()  # ends the requests that open pages hold, so the pages notice
         server.server_close()
+    print("Stopped.", flush=True)

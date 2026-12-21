@@ -984,9 +984,39 @@ function wireDialogs() {
   });
 }
 
+// -- staying connected --------------------------------------------------------------------
+
+// The page holds one request open for as long as it is there. The server stops a little while
+// after the last page has gone, and when the server stops, the request ends and the page says
+// so instead of failing on the next click.
+async function stayConnected() {
+  try {
+    const res = await api('/api/alive', {raw: true});
+    const reader = res.body.getReader();
+    while (!(await reader.read()).done) { /* the server's keep-alive bytes */ }
+  } catch { /* the server has gone */ }
+  showStopped();
+}
+
+function showStopped() {
+  for (const d of document.querySelectorAll('dialog[open]')) d.close();
+  $('stopped-dialog').showModal();
+}
+
+function wireQuit() {
+  // The stopped message stays: there is nothing left to go back to.
+  $('stopped-dialog').addEventListener('cancel', (e) => e.preventDefault());
+  $('quit-btn').addEventListener('click', () => {
+    // When the server stops, the request that stayConnected holds ends and shows the message.
+    api('/api/quit').catch(showStopped);
+  });
+}
+
 // -- start --------------------------------------------------------------------------------
 
 async function init() {
+  wireQuit();
+  stayConnected();
   try {
     state.opts = await api('/api/options');
   } catch (err) {

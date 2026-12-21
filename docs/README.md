@@ -22,6 +22,7 @@ Each guide shows one task from start to finish.
 | [Print and scan](guides/print-and-scan.md) | Control brightness, contrast, paper grade and colour of the print. |
 | [Look through the microscope](guides/microscope.md) | See single grains before and after development. |
 | [Test a film](guides/test-a-film.md) | Run the test chart through a film and read its curves. |
+| [Build a single binary](guides/build-a-binary.md) | Pack filmproc into one file that runs without Python and opens the interface with a double-click. |
 
 ## Reference
 

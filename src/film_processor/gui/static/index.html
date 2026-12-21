@@ -18,6 +18,7 @@
   <span id="busy" class="busy" hidden><span class="spinner" aria-hidden="true"></span><span id="busy-text"></span></span>
   <button id="batch-btn" type="button">Batch…</button>
   <button id="export-btn" type="button" class="primary" disabled>Export…</button>
+  <button id="quit-btn" type="button" title="Stop filmproc">Quit</button>
 </header>
 
 <main class="layout">
@@ -150,6 +151,11 @@
     <button type="button" id="batch-close">Close</button>
     <button type="button" id="batch-start" class="primary">Start</button>
   </div>
+</dialog>
+
+<dialog id="stopped-dialog" class="dialog">
+  <h2>filmproc has stopped</h2>
+  <p class="muted small">Start filmproc again to go on working. You can close this tab.</p>
 </dialog>
 
 <div id="toast" class="toast" role="alert" hidden></div>
