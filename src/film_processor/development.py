@@ -126,7 +126,8 @@ def development_progress(emulsion: Emulsion, stock: FilmStock, plan: Development
                                plan.rate, plan.developer.exhaustion,
                                AGITATION[plan.agitation], pitch_um * factor)
     shape = log_exposure.shape[1:]
-    progress = np.stack([upsample(p, factor, shape) for p in progress])
+    with ThreadPoolExecutor(max_workers=len(progress)) as pool:
+        progress = np.stack(list(pool.map(lambda p: upsample(p, factor, shape), progress)))
     if stock.kind == "color":
         progress = apply_dir_inhibition(emulsion.layer_mean, log_exposure, progress,
                                         stock.dir_self, stock.dir_cross, stock.dir_um,

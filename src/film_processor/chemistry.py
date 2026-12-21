@@ -115,6 +115,14 @@ def get_developer(key: str) -> Developer:
 LayerMean = Callable[[int, np.ndarray, np.ndarray], np.ndarray]
 
 
+def _row_blocks(field: np.ndarray) -> list[slice]:
+    """Blocks of rows (first axis) of one layer's field, one per core; one block if small."""
+    n_rows = field.shape[0]
+    parts = min(os.cpu_count() or 1, n_rows) if field.size >= PARALLEL_MIN_VALUES else 1
+    per = -(-n_rows // parts)
+    return [slice(r, r + per) for r in range(0, n_rows, per)]
+
+
 def run_development(
     layer_mean: LayerMean,
     log_exposure: np.ndarray,
@@ -159,10 +167,7 @@ def run_development(
 
     # Within a step everything but the diffusion is per pixel, so blocks of rows can go to
     # different cores and still give exactly the same numbers.
-    n_rows = shape[0]
-    parts = min(os.cpu_count() or 1, n_rows) if activity.size >= PARALLEL_MIN_VALUES else 1
-    per = -(-n_rows // parts)
-    blocks = [slice(r, r + per) for r in range(0, n_rows, per)]
+    blocks = _row_blocks(activity)
     with ThreadPoolExecutor(max_workers=len(blocks)) as pool:
         for _ in range(steps):
             if len(blocks) == 1:
@@ -199,16 +204,33 @@ def apply_dir_inhibition(
     np.fill_diagonal(coupling, self_strength)
     sigma = reach_um / pitch_um if pitch_um is not None else 0.0
     current = progress
-    for _ in range(iterations):
-        density = np.stack(
-            [layer_mean(i, log_exposure[i], current[i]) for i in range(layers)]
+
+    def lookup(rows: slice) -> None:
+        density[:, rows] = np.stack(
+            [layer_mean(i, log_exposure[i, rows], current[i, rows]) for i in range(layers)]
         )
-        if sigma > 0.3:
-            density = np.stack(
-                [gaussian_filter(d, sigma, mode="nearest", truncate=3.0) for d in density]
-            )
-        inhibitor = np.tensordot(coupling, density, axes=1)
-        current = progress / (1.0 + inhibitor)
+
+    # As in run_development, big pictures go to all cores in blocks of rows, and the blur in
+    # blocks of rows and columns; the numbers stay exactly the same.
+    blocks = _row_blocks(progress[0])
+    with ThreadPoolExecutor(max_workers=len(blocks)) as pool:
+        for _ in range(iterations):
+            if len(blocks) == 1:
+                density = np.stack(
+                    [layer_mean(i, log_exposure[i], current[i]) for i in range(layers)]
+                )
+                if sigma > 0.3:
+                    density = np.stack(
+                        [gaussian_filter(d, sigma, mode="nearest", truncate=3.0)
+                         for d in density]
+                    )
+            else:
+                density = np.empty_like(current)
+                list(pool.map(lookup, blocks))
+                if sigma > 0.3:
+                    density = np.stack([parallel_blur(d, sigma, pool) for d in density])
+            inhibitor = np.tensordot(coupling, density, axes=1)
+            current = progress / (1.0 + inhibitor)
     return current.astype(np.float32)
 
 

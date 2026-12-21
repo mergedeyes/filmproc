@@ -8,6 +8,7 @@ film base before they are stored as the latent image.
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 import numpy as np
@@ -114,12 +115,17 @@ def expose(image_srgb: np.ndarray, settings: ExposureSettings) -> LatentImage:
     rgb = linear * np.float32(2.0**shift)
 
     matrix = exposure_matrix(stock, settings.camera_filter)
-    layers = []
-    for i, layer in enumerate(stock.layers):
+
+    def expose_layer(i: int) -> np.ndarray:
+        layer = stock.layers[i]
         h = np.tensordot(rgb, matrix[i], axes=([2], [0])).astype(np.float32)
         h = scatter(h, pitch, layer.scatter_um, layer.scatter_tail_um, layer.scatter_tail)
         h = halation(h, pitch, stock.base_um, layer.halation)
-        layers.append(np.log10(np.maximum(h, 1e-7)))
+        return np.log10(np.maximum(h, 1e-7))
+
+    # The layers do not depend on each other, so colour film exposes its three at once.
+    with ThreadPoolExecutor(max_workers=len(stock.layers)) as pool:
+        layers = list(pool.map(expose_layer, range(len(stock.layers))))
 
     seed = settings.seed
     if seed is None:
