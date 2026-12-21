@@ -45,8 +45,13 @@ log = logging.getLogger(__name__)
 PUSH_TIME_FACTOR = 1.33
 # Fog grows a little faster with temperature than the image does.
 FOG_TEMP_COEFF = 0.04
-# Grid spacing of the developer-field simulation, in µm.
+# Grid spacing of the developer-field simulation, in µm: a whole number of pixels, as close to
+# FIELD_PITCH_UM as possible but at least FIELD_MIN_PITCH_UM. Rounding alone keeps the grid
+# between 20 and 33 µm, except with one pixel per cell: pixels of 17 to 20 µm (1800 to 2160 px
+# wide on 35 mm) would get a grid up to 2.2 times as fine. That made development there more
+# than twice as slow while changing the expected density by less than 0.01.
 FIELD_PITCH_UM = 25.0
+FIELD_MIN_PITCH_UM = 20.0
 # Card exposures used to time prints: one stop under, the metered grey, one stop over.
 CARD_STOPS = (-1.0, 0.0, 1.0)
 
@@ -114,7 +119,8 @@ def build_emulsion(stock: FilmStock, plan: DevelopmentPlan) -> Emulsion:
 
 def development_progress(emulsion: Emulsion, stock: FilmStock, plan: DevelopmentPlan,
                          log_exposure: np.ndarray, pitch_um: float) -> np.ndarray:
-    factor = max(1, int(round(FIELD_PITCH_UM / pitch_um)))
+    factor = max(1, int(round(FIELD_PITCH_UM / pitch_um)),
+                 int(np.ceil(FIELD_MIN_PITCH_UM / pitch_um)))
     small = np.log10(np.maximum(block_mean(np.power(10.0, log_exposure), factor), 1e-12))
     progress = run_development(emulsion.layer_mean, small.astype(np.float32), plan.minutes,
                                plan.rate, plan.developer.exhaustion,
