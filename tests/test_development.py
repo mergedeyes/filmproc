@@ -92,6 +92,16 @@ def test_grain_is_reproducible_with_a_seed():
     assert not np.array_equal(a.density, c.density)
 
 
+def test_grain_does_not_depend_on_how_the_work_is_split(monkeypatch):
+    # Small pictures draw every sublayer as a job of its own to use more cores. The same seed
+    # must still give exactly the grain it gives when each row chunk is a single job.
+    latent = _grey_latent(stock="color-400")
+    split = develop(latent, DevelopSettings())
+    monkeypatch.setattr(development, "GRAIN_SPLIT_CHUNKS", 0)
+    whole = develop(latent, DevelopSettings())
+    np.testing.assert_array_equal(split.density, whole.density)
+
+
 def test_wrong_developer_kind_is_refused():
     with pytest.raises(ValueError, match="developer"):
         plan_development(get_stock("color-400"), DevelopSettings(developer="d76"))
