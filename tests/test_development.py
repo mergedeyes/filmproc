@@ -1,7 +1,11 @@
+from concurrent.futures import ThreadPoolExecutor
+
 import numpy as np
 import pytest
+from scipy.ndimage import gaussian_filter
 
-from film_processor import development
+from film_processor import chemistry
+from film_processor.chemistry import AGITATION, run_development
 from film_processor.development import (
     DevelopSettings,
     build_emulsion,
@@ -12,6 +16,7 @@ from film_processor.development import (
 )
 from film_processor.emulsion import MID_GREY
 from film_processor.exposure import ExposureSettings, expose
+from film_processor.optics import parallel_blur
 from film_processor.stocks import get_stock
 
 
@@ -49,6 +54,28 @@ def test_stand_development_gives_stronger_edge_effects():
         overshoot[agitation] = density[405:420].mean() - density[700:780].mean()
     assert overshoot["stand"] > 0.05
     assert overshoot["stand"] > 5.0 * overshoot["continuous"]
+
+
+def test_parallel_blur_matches_scipy():
+    # Odd sizes, so the blocks do not divide the picture evenly.
+    image = np.random.default_rng(1).random((123, 457), dtype=np.float32)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        blurred = parallel_blur(image, 2.7, pool)
+    np.testing.assert_array_equal(blurred, gaussian_filter(image, 2.7, mode="nearest",
+                                                           truncate=3.0))
+
+
+def test_development_in_blocks_matches_one_piece(monkeypatch):
+    # Big pictures spread every development step over the cores; that must not change a value.
+    stock, plan, emulsion = _setup("color-400")
+    noise = np.random.default_rng(0).normal(0.0, 1.0, (3, 400, 300))
+    logh = (np.log10(MID_GREY) + noise).astype(np.float32)
+    args = (emulsion.layer_mean, logh, plan.minutes, plan.rate, plan.developer.exhaustion,
+            AGITATION[plan.agitation], 25.0)
+    in_blocks = run_development(*args)
+    monkeypatch.setattr(chemistry, "PARALLEL_MIN_VALUES", logh[0].size + 1)
+    in_one_piece = run_development(*args)
+    np.testing.assert_array_equal(in_blocks, in_one_piece)
 
 
 def _grey_latent(seed=3, stock="bw-400"):
