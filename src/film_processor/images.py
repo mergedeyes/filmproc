@@ -10,16 +10,25 @@ from typing import BinaryIO
 import numpy as np
 from PIL import Image, ImageOps
 
+from .parallel import per_pixel
 
-def srgb_to_linear(v: np.ndarray) -> np.ndarray:
-    v = np.asarray(v, dtype=np.float32)
+
+def _decode(v: np.ndarray) -> np.ndarray:
     return np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4).astype(np.float32)
 
 
-def linear_to_srgb(v: np.ndarray) -> np.ndarray:
-    v = np.clip(np.asarray(v, dtype=np.float32), 0.0, None)
+def _encode(v: np.ndarray) -> np.ndarray:
+    v = np.clip(v, 0.0, None)
     out = np.where(v <= 0.0031308, 12.92 * v, 1.055 * np.power(v, 1.0 / 2.4) - 0.055)
     return np.clip(out, 0.0, 1.0).astype(np.float32)
+
+
+def srgb_to_linear(v: np.ndarray) -> np.ndarray:
+    return per_pixel(_decode, np.asarray(v, dtype=np.float32))
+
+
+def linear_to_srgb(v: np.ndarray) -> np.ndarray:
+    return per_pixel(_encode, np.asarray(v, dtype=np.float32))
 
 
 def load_image(path: str | Path | BinaryIO, long_edge: int | None = None) -> np.ndarray:
